@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Video Detector</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #111118;
+      --border: #1e1e2e;
+      --accent: #00e5a0;
+      --accent2: #7b5cff;
+      --danger: #ff4d6d;
+      --text: #e8e8f0;
+      --muted: #6b6b80;
+      --font-display: 'Syne', sans-serif;
+      --font-mono: 'DM Mono', monospace;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-display);
+    }
+
+    /* background grid */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,160,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,160,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .page {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 60px 20px 80px;
+    }
+
+    /* header */
+    header {
+      text-align: center;
+      margin-bottom: 56px;
+      animation: fadeDown 0.6s ease both;
+    }
+
+    .badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      border: 1px solid rgba(0,229,160,0.3);
+      padding: 4px 12px;
+      border-radius: 99px;
+      margin-bottom: 20px;
+      letter-spacing: 0.08em;
+    }
+
+    h1 {
+      font-size: clamp(36px, 6vw, 64px);
+      font-weight: 800;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      margin-bottom: 16px;
+    }
+
+    h1 span {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      font-size: 16px;
+      color: var(--muted);
+      font-weight: 400;
+      max-width: 420px;
+      margin: 0 auto;
+      line-height: 1.6;
+    }
+
+    /* upload card */
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 40px;
+      animation: fadeUp 0.6s 0.15s ease both;
+    }
+
+    .upload-zone {
+      border: 1.5px dashed var(--border);
+      border-radius: 14px;
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+    }
+
+    .upload-zone:hover, .upload-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(0,229,160,0.04);
+    }
+
+    .upload-zone input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .upload-icon {
+      width: 52px;
+      height: 52px;
+      background: rgba(0,229,160,0.1);
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 16px;
+    }
+
+    .upload-icon svg { width: 24px; height: 24px; stroke: var(--accent); }
+
+    .upload-title {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .upload-sub {
+      font-size: 13px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+
+    .file-name {
+      margin-top: 14px;
+      font-size: 13px;
+      font-family: var(--font-mono);
+      color: var(--accent);
+      display: none;
+    }
+
+    .btn {
+      width: 100%;
+      margin-top: 20px;
+      padding: 16px;
+      border: none;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #000;
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn:hover { opacity: 0.88; transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    /* spinner */
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid rgba(0,0,0,0.2);
+      border-top-color: #000;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: none;
+    }
+
+    /* results */
+    .result-box {
+      margin-top: 28px;
+      border-radius: 14px;
+      padding: 28px;
+      display: none;
+      animation: fadeUp 0.4s ease both;
+    }
+
+    .result-box.real  { background: rgba(0,229,160,0.07); border: 1px solid rgba(0,229,160,0.2); }
+    .result-box.ai    { background: rgba(255,77,109,0.07); border: 1px solid rgba(255,77,109,0.2); }
+
+    .result-verdict {
+      font-size: 22px;
+      font-weight: 800;
+      margin-bottom: 4px;
+      letter-spacing: -0.02em;
+    }
+
+    .result-box.real .result-verdict { color: var(--accent); }
+    .result-box.ai   .result-verdict { color: var(--danger); }
+
+    .result-sub {
+      font-size: 13px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      margin-bottom: 20px;
+    }
+
+    .meter-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .meter-track {
+      height: 6px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      border-radius: 99px;
+      width: 0%;
+      transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .result-box.real .meter-fill { background: linear-gradient(90deg, var(--accent), #00ffbe); }
+    .result-box.ai   .meter-fill { background: linear-gradient(90deg, var(--accent2), var(--danger)); }
+
+    .stats {
+      display: flex;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .stat {
+      flex: 1;
+      background: rgba(255,255,255,0.04);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .stat-val {
+      font-size: 20px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      margin-bottom: 2px;
+    }
+
+    .stat-lbl {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+
+    /* error */
+    .error-box {
+      margin-top: 20px;
+      background: rgba(255,77,109,0.07);
+      border: 1px solid rgba(255,77,109,0.2);
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-size: 13px;
+      color: var(--danger);
+      font-family: var(--font-mono);
+      display: none;
+    }
+
+    /* footer */
+    footer {
+      margin-top: 48px;
+      font-size: 12px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      text-align: center;
+      animation: fadeUp 0.6s 0.3s ease both;
+    }
+
+    @keyframes fadeDown { from { opacity:0; transform:translateY(-16px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes fadeUp   { from { opacity:0; transform:translateY(16px);  } to { opacity:1; transform:translateY(0); } }
+    @keyframes spin     { to   { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div class="badge">⬡ AI DETECTION TOOL</div>
+    <h1>Is this video<br><span>AI generated?</span></h1>
+    <p class="subtitle">Upload any video and we'll analyze it frame by frame using AI detection models.</p>
+  </header>
+
+  <div class="card">
+
+    <div class="upload-zone" id="dropZone">
+      <input type="file" id="videoInput" accept="video/*" />
+      <div class="upload-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+      <p class="upload-title">Drop your video here</p>
+      <p class="upload-sub">or click to browse — mp4, mov, avi, webm</p>
+      <p class="file-name" id="fileName"></p>
+    </div>
+
+    <button class="btn" id="analyzeBtn" disabled>
+      <div class="spinner" id="spinner"></div>
+      <span id="btnText">Select a video first</span>
+    </button>
+
+    <div class="error-box" id="errorBox"></div>
+
+    <div class="result-box" id="resultBox">
+      <p class="result-verdict" id="verdict"></p>
+      <p class="result-sub" id="resultSub"></p>
+      <div class="meter-label">
+        <span>AI probability</span>
+        <span id="scoreLabel"></span>
+      </div>
+      <div class="meter-track">
+        <div class="meter-fill" id="meterFill"></div>
+      </div>
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-val" id="statScore">—</div>
+          <div class="stat-lbl">confidence</div>
+        </div>
+        <div class="stat">
+          <div class="stat-val" id="statFrames">—</div>
+          <div class="stat-lbl">frames checked</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>built with Flask · OpenCV · Hive AI — for learning purposes</footer>
+
+</div>
+
+<script>
+  const input     = document.getElementById('videoInput');
+  const dropZone  = document.getElementById('dropZone');
+  const fileName  = document.getElementById('fileName');
+  const analyzeBtn= document.getElementById('analyzeBtn');
+  const btnText   = document.getElementById('btnText');
+  const spinner   = document.getElementById('spinner');
+  const resultBox = document.getElementById('resultBox');
+  const errorBox  = document.getElementById('errorBox');
+
+  // when user picks a file
+  input.addEventListener('change', () => {
+    if (input.files[0]) {
+      fileName.textContent = '✓ ' + input.files[0].name;
+      fileName.style.display = 'block';
+      analyzeBtn.disabled = false;
+      btnText.textContent = 'Analyze Video';
+      resultBox.style.display = 'none';
+      errorBox.style.display = 'none';
+    }
+  });
+
+  // drag and drop support
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', ()  => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('video/')) {
+      input.files = e.dataTransfer.files;
+      fileName.textContent = '✓ ' + file.name;
+      fileName.style.display = 'block';
+      analyzeBtn.disabled = false;
+      btnText.textContent = 'Analyze Video';
+    }
+  });
+
+  // send video to backend
+  analyzeBtn.addEventListener('click', async () => {
+    if (!input.files[0]) return;
+
+    // show loading state
+    analyzeBtn.disabled = true;
+    spinner.style.display = 'block';
+    btnText.textContent = 'Analyzing...';
+    resultBox.style.display = 'none';
+    errorBox.style.display = 'none';
+
+    // build form data and send to /analyze
+    const formData = new FormData();
+    formData.append('video', input.files[0]);
+
+    try {
+      const response = await fetch('/analyze', {
+        method: 'POST',
+        body: formData
+      });
+
+      const data = await response.json();
+
+      if (data.error) throw new Error(data.error);
+
+      // show results
+      const isAI = data.score > 50;
+      resultBox.className = 'result-box ' + (isAI ? 'ai' : 'real');
+      document.getElementById('verdict').textContent    = data.verdict;
+      document.getElementById('resultSub').textContent  = isAI
+        ? 'This video shows strong signs of AI generation.'
+        : 'This video appears to be authentic footage.';
+      document.getElementById('scoreLabel').textContent = data.score + '%';
+      document.getElementById('statScore').textContent  = data.score + '%';
+      document.getElementById('statFrames').textContent = data.frames_analyzed;
+
+      resultBox.style.display = 'block';
+      setTimeout(() => {
+        document.getElementById('meterFill').style.width = data.score + '%';
+      }, 50);
+
+    } catch (err) {
+      errorBox.textContent = '⚠ ' + (err.message || 'Something went wrong. Check your server.');
+      errorBox.style.display = 'block';
+    }
+
+    // reset button
+    analyzeBtn.disabled = false;
+    spinner.style.display = 'none';
+    btnText.textContent = 'Analyze Again';
+  });
+</script>
+</body>
+</html>
